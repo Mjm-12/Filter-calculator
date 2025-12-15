@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="RC LPF/HPFのカットオフ周波数計算とボード線図表示ツール">
+    <title>RCフィルタ計算機 - カットオフ周波数 & ボード線図</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+</head>
+
+<body>
+    <header class="header">
+        <div class="header-container">
+            <h1>RCフィルタ計算機</h1>
+            <p class="header-description">カットオフ周波数の計算とボード線図の表示</p>
+        </div>
+    </header>
+
+    <main class="main-content">
+        <section class="input-section">
+            <h2>パラメータ設定</h2>
+
+            <div class="form-group">
+                <label for="filter-type">フィルタタイプ</label>
+                <div class="radio-group">
+                    <label class="radio-label">
+                        <input type="radio" name="filter-type" id="lpf" value="lpf" checked>
+                        <span class="radio-text">LPF（ローパスフィルタ）</span>
+                    </label>
+                    <label class="radio-label">
+                        <input type="radio" name="filter-type" id="hpf" value="hpf">
+                        <span class="radio-text">HPF（ハイパスフィルタ）</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="resistance">抵抗値 (R)</label>
+                <input type="text" id="resistance" value="10k" placeholder="例: 10k, 1M, 4.7k">
+                <span class="input-hint">T, G, M, k, m, u, n, p の接頭語が使用可能</span>
+            </div>
+
+            <div class="form-group">
+                <label for="capacitance">容量値 (C)</label>
+                <input type="text" id="capacitance" value="0.1u" placeholder="例: 0.1u, 100n, 47p">
+                <span class="input-hint">T, G, M, k, m, u, n, p の接頭語が使用可能</span>
+            </div>
+
+            <div class="result-section">
+                <h3>計算結果</h3>
+                <div class="result-display">
+                    <div class="result-item">
+                        <span class="result-label">カットオフ周波数 (fc)</span>
+                        <span class="result-value" id="cutoff-frequency">159.15 Hz</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">時定数 (τ = RC)</span>
+                        <span class="result-value" id="time-constant">1.000 ms</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">抵抗値</span>
+                        <span class="result-value" id="resistance-value">10.00 kΩ</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">容量値</span>
+                        <span class="result-value" id="capacitance-value">100.0 nF</span>
+                    </div>
+                </div>
+                <p class="error-message" id="error-message"></p>
+            </div>
+
+            <div class="result-section transition-section">
+                <h3 id="transition-title">立ち上がり時間 (LPF)</h3>
+                <div class="transition-config">
+                    <div class="voltage-range">
+                        <label id="voltage-start-label">開始電圧</label>
+                        <div class="voltage-input-group">
+                            <input type="number" id="voltage-start" value="0" min="0" max="100" step="1">
+                            <span class="voltage-unit">%</span>
+                        </div>
+                    </div>
+                    <span class="voltage-arrow">→</span>
+                    <div class="voltage-range">
+                        <label id="voltage-end-label">終了電圧</label>
+                        <div class="voltage-input-group">
+                            <input type="number" id="voltage-end" value="90" min="0" max="100" step="1">
+                            <span class="voltage-unit">%</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="result-display">
+                    <div class="result-item">
+                        <span class="result-label" id="transition-time-label">立ち上がり時間 (tr)</span>
+                        <span class="result-value" id="transition-time">2.303 ms</span>
+                    </div>
+                </div>
+                <p class="transition-formula" id="transition-formula">tr = τ × ln((100-V1)/(100-V2))</p>
+            </div>
+
+            <div class="action-buttons">
+                <button type="button" id="draw-button" class="btn btn-primary">ボード線図を描画</button>
+                <button type="button" id="download-button" class="btn btn-secondary" disabled>PNGダウンロード</button>
+            </div>
+            <p class="action-hint">Enterキーでもボード線図を描画できます</p>
+        </section>
+
+        <section class="chart-section">
+            <h2>ボード線図</h2>
+            <div class="chart-container">
+                <div class="chart-wrapper">
+                    <h3>振幅特性</h3>
+                    <canvas id="magnitude-chart"></canvas>
+                </div>
+                <div class="chart-wrapper">
+                    <h3>位相特性</h3>
+                    <canvas id="phase-chart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section class="chart-section">
+            <h2>過渡応答</h2>
+            <div class="chart-container">
+                <div class="chart-wrapper">
+                    <h3 id="step-response-title">ステップ応答 (LPF)</h3>
+                    <canvas id="step-response-chart"></canvas>
+                    <p class="chart-formula" id="step-response-formula">V(t) = V₀ × (1 - e<sup>-t/τ</sup>)</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <p>RCフィルタ計算機 - fc = 1 / (2πRC)</p>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+
+</html>
