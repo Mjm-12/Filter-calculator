@@ -52,6 +52,9 @@ const elements = {
     downloadButton: document.getElementById('download-button'),
     magnitudeChart: document.getElementById('magnitude-chart'),
     phaseChart: document.getElementById('phase-chart'),
+    // 回路図
+    circuitLpf: document.getElementById('circuit-lpf'),
+    circuitHpf: document.getElementById('circuit-hpf'),
     // 過渡応答関連
     stepResponseChart: document.getElementById('step-response-chart'),
     stepResponseTitle: document.getElementById('step-response-title'),
@@ -836,6 +839,15 @@ function clearError() {
  */
 function updateTransitionUI() {
     const filterType = getFilterType();
+
+    // 回路図の切り替え
+    if (filterType === 'lpf') {
+        elements.circuitLpf.classList.add('active');
+        elements.circuitHpf.classList.remove('active');
+    } else {
+        elements.circuitLpf.classList.remove('active');
+        elements.circuitHpf.classList.add('active');
+    }
 
     if (filterType === 'lpf') {
         // LPF: 立ち上がり時間
