@@ -41,6 +41,7 @@ const CHART_COLORS = {
 const elements = {
     filterTypeLpf: document.getElementById('lpf'),
     filterTypeHpf: document.getElementById('hpf'),
+    filterTypeSimInductor: document.getElementById('sim-inductor'),
     resistance: document.getElementById('resistance'),
     capacitance: document.getElementById('capacitance'),
     cutoffFrequency: document.getElementById('cutoff-frequency'),
@@ -55,6 +56,26 @@ const elements = {
     // 回路図
     circuitLpf: document.getElementById('circuit-lpf'),
     circuitHpf: document.getElementById('circuit-hpf'),
+    circuitSimInductor: document.getElementById('circuit-sim-inductor'),
+    // パラメータセクション
+    rcParams: document.getElementById('rc-params'),
+    simInductorParams: document.getElementById('sim-inductor-params'),
+    // 結果セクション
+    rcResults: document.getElementById('rc-results'),
+    simInductorResults: document.getElementById('sim-inductor-results'),
+    transitionSection: document.getElementById('transition-section'),
+    // シミュレーテッドインダクタ用パラメータ
+    cin: document.getElementById('cin'),
+    cb: document.getElementById('cb'),
+    rf: document.getElementById('rf'),
+    rb: document.getElementById('rb'),
+    cinValue: document.getElementById('cin-value'),
+    cbValue: document.getElementById('cb-value'),
+    rfValue: document.getElementById('rf-value'),
+    rbValue: document.getElementById('rb-value'),
+    f0Value: document.getElementById('f0-value'),
+    qValue: document.getElementById('q-value'),
+    simErrorMessage: document.getElementById('sim-error-message'),
     // 過渡応答関連
     stepResponseChart: document.getElementById('step-response-chart'),
     stepResponseTitle: document.getElementById('step-response-title'),
@@ -164,10 +185,13 @@ function formatWithPrefix(value, unit) {
 
 /**
  * 選択されているフィルタタイプを取得
- * @returns {'lpf'|'hpf'} フィルタタイプ
+ * @returns {'lpf'|'hpf'|'sim-inductor'} フィルタタイプ
  */
 function getFilterType() {
-    return elements.filterTypeLpf.checked ? 'lpf' : 'hpf';
+    if (elements.filterTypeLpf.checked) return 'lpf';
+    if (elements.filterTypeHpf.checked) return 'hpf';
+    if (elements.filterTypeSimInductor.checked) return 'sim-inductor';
+    return 'lpf';
 }
 
 // ============================================
@@ -230,6 +254,109 @@ function calculateFallTime(tau, v1, v2) {
     // t = τ * ln(V1/V2)
     const fallTime = tau * Math.log(v1 / v2);
     return fallTime > 0 ? fallTime : null;
+}
+
+// ============================================
+// シミュレーテッドインダクタ計算関数
+// ============================================
+
+/**
+ * シミュレーテッドインダクタのインピーダンスを計算
+ * Z_in = 1/(jωC_in) + (R_f + jωC_b*R_f*R_b)/(jωC_b*R_f + 1)
+ * @param {number} omega - 角周波数（rad/s）
+ * @param {number} Cin - 入力容量（F）
+ * @param {number} Cb - バイアス容量（F）
+ * @param {number} Rf - フィードバック抵抗（Ω）
+ * @param {number} Rb - バイアス抵抗（Ω）
+ * @returns {{real: number, imag: number}} 複素インピーダンス
+ */
+function calculateSimulatedInductorImpedance(omega, Cin, Cb, Rf, Rb) {
+    // 第1項: 1/(jωC_in) = -j/(ωC_in)
+    const term1Real = 0;
+    const term1Imag = -1 / (omega * Cin);
+
+    // 第2項: (R_f + jωC_b*R_f*R_b)/(jωC_b*R_f + 1)
+    // 分子: R_f + jωC_b*R_f*R_b
+    const numReal = Rf;
+    const numImag = omega * Cb * Rf * Rb;
+
+    // 分母: jωC_b*R_f + 1 = 1 + jωC_b*R_f
+    const denReal = 1;
+    const denImag = omega * Cb * Rf;
+
+    // 複素数の除算: (a+jb)/(c+jd) = [(ac+bd) + j(bc-ad)] / (c²+d²)
+    const denMagSq = denReal * denReal + denImag * denImag;
+    const term2Real = (numReal * denReal + numImag * denImag) / denMagSq;
+    const term2Imag = (numImag * denReal - numReal * denImag) / denMagSq;
+
+    // 合計
+    return {
+        real: term1Real + term2Real,
+        imag: term1Imag + term2Imag
+    };
+}
+
+/**
+ * 複素数の大きさ（絶対値）を計算
+ * @param {number} real - 実部
+ * @param {number} imag - 虚部
+ * @returns {number} 大きさ
+ */
+function complexMagnitude(real, imag) {
+    return Math.sqrt(real * real + imag * imag);
+}
+
+/**
+ * 複素数の位相（度）を計算
+ * @param {number} real - 実部
+ * @param {number} imag - 虚部
+ * @returns {number} 位相（度）
+ */
+function complexPhase(real, imag) {
+    return Math.atan2(imag, real) * (180 / Math.PI);
+}
+
+/**
+ * シミュレーテッドインダクタのボード線図データを生成
+ * @param {number} Cin - 入力容量（F）
+ * @param {number} Cb - バイアス容量（F）
+ * @param {number} Rf - フィードバック抵抗（Ω）
+ * @param {number} Rb - バイアス抵抗（Ω）
+ * @returns {{frequencies: number[], magnitudes: number[], phases: number[]}}
+ */
+function generateSimInductorBodeData(Cin, Cb, Rf, Rb) {
+    // 共振周波数を計算
+    const f0 = 1 / (2 * Math.PI * Math.sqrt(Cin * Cb * Rb * Rf));
+
+    // 周波数範囲: f0/100 〜 f0*100
+    const fMin = f0 / 100;
+    const fMax = f0 * 100;
+    const numPoints = 200;
+
+    const frequencies = [];
+    const magnitudes = [];
+    const phases = [];
+
+    // 対数スケールで周波数ポイントを生成
+    const logMin = Math.log10(fMin);
+    const logMax = Math.log10(fMax);
+    const logStep = (logMax - logMin) / (numPoints - 1);
+
+    for (let i = 0; i < numPoints; i++) {
+        const f = Math.pow(10, logMin + i * logStep);
+        const omega = 2 * Math.PI * f;
+
+        const Z = calculateSimulatedInductorImpedance(omega, Cin, Cb, Rf, Rb);
+        const mag = complexMagnitude(Z.real, Z.imag);
+        const phase = complexPhase(Z.real, Z.imag);
+
+        frequencies.push(f);
+        // Ω単位で返す（グラフで対数スケール表示）
+        magnitudes.push(mag);
+        phases.push(phase);
+    }
+
+    return { frequencies, magnitudes, phases };
 }
 
 /**
@@ -544,6 +671,15 @@ function drawPhaseChart(frequencies, phases, filterType) {
  * ボード線図を描画
  */
 function drawBodePlots() {
+    const filterType = getFilterType();
+
+    // シミュレーテッドインダクタの場合
+    if (filterType === 'sim-inductor') {
+        drawSimInductorBodePlots();
+        return;
+    }
+
+    // RC LPF/HPFの場合
     const r = parseValueWithPrefix(elements.resistance.value);
     const c = parseValueWithPrefix(elements.capacitance.value);
 
@@ -554,7 +690,6 @@ function drawBodePlots() {
 
     const fc = calculateCutoffFrequency(r, c);
     const tau = calculateTimeConstant(r, c);
-    const filterType = getFilterType();
 
     const { frequencies, magnitudes, phases } = generateBodeData(fc, filterType);
 
@@ -570,6 +705,239 @@ function drawBodePlots() {
     elements.downloadButton.disabled = false;
 
     clearError();
+}
+
+/**
+ * シミュレーテッドインダクタのボード線図を描画
+ */
+function drawSimInductorBodePlots() {
+    const cin = parseValueWithPrefix(elements.cin.value);
+    const cb = parseValueWithPrefix(elements.cb.value);
+    const rf = parseValueWithPrefix(elements.rf.value);
+    const rb = parseValueWithPrefix(elements.rb.value);
+
+    if (cin === null || cb === null || rf === null || rb === null) {
+        if (elements.simErrorMessage) {
+            elements.simErrorMessage.textContent = '有効なパラメータ値を入力してください';
+        }
+        return;
+    }
+
+    if (elements.simErrorMessage) {
+        elements.simErrorMessage.textContent = '';
+    }
+
+    const { frequencies, magnitudes, phases } = generateSimInductorBodeData(cin, cb, rf, rb);
+
+    // インピーダンス振幅特性グラフを描画
+    drawSimInductorMagnitudeChart(frequencies, magnitudes);
+
+    // インピーダンス位相特性グラフを描画
+    drawSimInductorPhaseChart(frequencies, phases);
+
+    // 過渡応答グラフはシミュレーテッドインダクタでは非表示なので描画しない
+    // 既存のステップ応答チャートを破棄
+    if (stepResponseChart) {
+        stepResponseChart.destroy();
+        stepResponseChart = null;
+    }
+
+    // ダウンロードボタンを有効化
+    elements.downloadButton.disabled = false;
+}
+
+/**
+ * シミュレーテッドインダクタのインピーダンス特性グラフを描画
+ * @param {number[]} frequencies - 周波数配列
+ * @param {number[]} magnitudes - インピーダンス配列（Ω）
+ */
+function drawSimInductorMagnitudeChart(frequencies, magnitudes) {
+    const ctx = elements.magnitudeChart.getContext('2d');
+
+    // 既存のチャートを破棄
+    if (magnitudeChart) {
+        magnitudeChart.destroy();
+    }
+
+    const data = frequencies.map((f, i) => ({
+        x: f,
+        y: magnitudes[i]
+    }));
+
+    magnitudeChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            datasets: [{
+                label: '|Z| (Ω)',
+                data: data,
+                borderColor: 'rgb(128, 0, 128)',
+                backgroundColor: 'rgba(128, 0, 128, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.1,
+                pointRadius: 0,
+                pointHoverRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            aspectRatio: 1.5,
+            interaction: {
+                mode: 'index',
+                intersect: false
+            },
+            plugins: {
+                legend: {
+                    display: true,
+                    position: 'top'
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function (context) {
+                            const freq = formatFrequencyLabel(context.parsed.x);
+                            return `${freq}: ${formatWithPrefix(context.parsed.y, 'Ω')}`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    type: 'logarithmic',
+                    title: {
+                        display: true,
+                        text: '周波数',
+                        font: { weight: 'bold' }
+                    },
+                    grid: {
+                        color: CHART_COLORS.grid
+                    },
+                    ticks: {
+                        callback: function (value) {
+                            return formatFrequencyLabel(value);
+                        },
+                        maxRotation: 45,
+                        minRotation: 0
+                    }
+                },
+                y: {
+                    type: 'logarithmic',
+                    title: {
+                        display: true,
+                        text: '|Z| (Ω)',
+                        font: { weight: 'bold' }
+                    },
+                    grid: {
+                        color: CHART_COLORS.grid
+                    },
+                    ticks: {
+                        callback: function (value) {
+                            return formatWithPrefix(value, 'Ω');
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+/**
+ * シミュレーテッドインダクタのインピーダンス位相特性グラフを描画
+ * @param {number[]} frequencies - 周波数配列
+ * @param {number[]} phases - 位相配列（度）
+ */
+function drawSimInductorPhaseChart(frequencies, phases) {
+    const ctx = elements.phaseChart.getContext('2d');
+
+    // 既存のチャートを破棄
+    if (phaseChart) {
+        phaseChart.destroy();
+    }
+
+    const data = frequencies.map((f, i) => ({
+        x: f,
+        y: phases[i]
+    }));
+
+    phaseChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            datasets: [{
+                label: '位相 (°)',
+                data: data,
+                borderColor: 'rgb(204, 102, 0)',
+                backgroundColor: 'rgba(204, 102, 0, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.1,
+                pointRadius: 0,
+                pointHoverRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            aspectRatio: 1.5,
+            interaction: {
+                mode: 'index',
+                intersect: false
+            },
+            plugins: {
+                legend: {
+                    display: true,
+                    position: 'top'
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function (context) {
+                            const freq = formatFrequencyLabel(context.parsed.x);
+                            return `${freq}: ${context.parsed.y.toFixed(2)}°`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    type: 'logarithmic',
+                    title: {
+                        display: true,
+                        text: '周波数',
+                        font: { weight: 'bold' }
+                    },
+                    grid: {
+                        color: CHART_COLORS.grid
+                    },
+                    ticks: {
+                        callback: function (value) {
+                            return formatFrequencyLabel(value);
+                        },
+                        maxRotation: 45,
+                        minRotation: 0
+                    }
+                },
+                y: {
+                    min: -90,
+                    max: 90,
+                    title: {
+                        display: true,
+                        text: '位相 (°)',
+                        font: { weight: 'bold' }
+                    },
+                    grid: {
+                        color: function (context) {
+                            if (context.tick.value === 0) {
+                                return CHART_COLORS.gridDark;
+                            }
+                            return CHART_COLORS.grid;
+                        }
+                    },
+                    ticks: {
+                        stepSize: 15
+                    }
+                }
+            }
+        }
+    });
 }
 
 /**
@@ -835,20 +1203,42 @@ function clearError() {
 }
 
 /**
- * 遷移時間セクションのUIを更新（LPF/HPF切り替え時）
+ * 遷移時間セクションのUIを更新（LPF/HPF/シミュレーテッドインダクタ切り替え時）
  */
 function updateTransitionUI() {
     const filterType = getFilterType();
 
     // 回路図の切り替え
+    elements.circuitLpf.classList.remove('active');
+    elements.circuitHpf.classList.remove('active');
+    elements.circuitSimInductor.classList.remove('active');
+
     if (filterType === 'lpf') {
         elements.circuitLpf.classList.add('active');
-        elements.circuitHpf.classList.remove('active');
-    } else {
-        elements.circuitLpf.classList.remove('active');
+    } else if (filterType === 'hpf') {
         elements.circuitHpf.classList.add('active');
+    } else if (filterType === 'sim-inductor') {
+        elements.circuitSimInductor.classList.add('active');
     }
 
+    // パラメータセクションと結果セクションの切り替え
+    if (filterType === 'sim-inductor') {
+        // シミュレーテッドインダクタ用UIを表示
+        elements.rcParams.classList.add('hidden');
+        elements.simInductorParams.classList.remove('hidden');
+        elements.rcResults.classList.add('hidden');
+        elements.simInductorResults.classList.remove('hidden');
+        elements.transitionSection.classList.add('hidden');
+    } else {
+        // RC LPF/HPF用UIを表示
+        elements.rcParams.classList.remove('hidden');
+        elements.simInductorParams.classList.add('hidden');
+        elements.rcResults.classList.remove('hidden');
+        elements.simInductorResults.classList.add('hidden');
+        elements.transitionSection.classList.remove('hidden');
+    }
+
+    // LPF/HPF用の遷移時間設定
     if (filterType === 'lpf') {
         // LPF: 立ち上がり時間
         elements.transitionTitle.textContent = '立ち上がり時間 (LPF)';
@@ -864,7 +1254,7 @@ function updateTransitionUI() {
         if (elements.voltageEnd.value === '10') {
             elements.voltageEnd.value = '90';
         }
-    } else {
+    } else if (filterType === 'hpf') {
         // HPF: 立ち下がり時間
         elements.transitionTitle.textContent = '立ち下がり時間 (HPF)';
         elements.voltageStartLabel.textContent = '開始電圧';
@@ -886,9 +1276,17 @@ function updateTransitionUI() {
  * 計算結果を更新
  */
 function updateCalculation() {
+    const filterType = getFilterType();
+
+    // シミュレーテッドインダクタの場合
+    if (filterType === 'sim-inductor') {
+        updateSimInductorCalculation();
+        return;
+    }
+
+    // RC LPF/HPFの場合
     const r = parseValueWithPrefix(elements.resistance.value);
     const c = parseValueWithPrefix(elements.capacitance.value);
-    const filterType = getFilterType();
 
     // 抵抗値の表示を更新
     elements.resistanceValue.textContent = formatWithPrefix(r, 'Ω');
@@ -934,7 +1332,7 @@ function updateCalculation() {
     let transitionTime = null;
     if (filterType === 'lpf') {
         transitionTime = calculateRiseTime(tau, v1, v2);
-    } else {
+    } else if (filterType === 'hpf') {
         transitionTime = calculateFallTime(tau, v1, v2);
     }
 
@@ -945,6 +1343,44 @@ function updateCalculation() {
     }
 }
 
+/**
+ * シミュレーテッドインダクタの計算結果を更新
+ */
+function updateSimInductorCalculation() {
+    const cin = parseValueWithPrefix(elements.cin.value);
+    const cb = parseValueWithPrefix(elements.cb.value);
+    const rf = parseValueWithPrefix(elements.rf.value);
+    const rb = parseValueWithPrefix(elements.rb.value);
+
+    // パラメータ値の表示を更新
+    elements.cinValue.textContent = formatWithPrefix(cin, 'F');
+    elements.cbValue.textContent = formatWithPrefix(cb, 'F');
+    elements.rfValue.textContent = formatWithPrefix(rf, 'Ω');
+    elements.rbValue.textContent = formatWithPrefix(rb, 'Ω');
+
+    // エラーチェック
+    if (cin === null || cb === null || rf === null || rb === null) {
+        elements.f0Value.textContent = '---';
+        elements.qValue.textContent = '---';
+        if (elements.simErrorMessage) {
+            elements.simErrorMessage.textContent = '有効なパラメータ値を入力してください';
+        }
+        return;
+    }
+
+    if (elements.simErrorMessage) {
+        elements.simErrorMessage.textContent = '';
+    }
+
+    // 共振周波数を計算: f0 = 1 / (2π√(Cin*Cb*Rb*Rf))
+    const f0 = 1 / (2 * Math.PI * Math.sqrt(cin * cb * rb * rf));
+    elements.f0Value.textContent = formatWithPrefix(f0, 'Hz');
+
+    // Q値を計算: Q = √(Cb*Rb / (Cin*Rf))
+    const Q = Math.sqrt((cb * rb) / (cin * rf));
+    elements.qValue.textContent = Q.toFixed(3);
+}
+
 // ============================================
 // イベントリスナー
 // ============================================
@@ -953,11 +1389,15 @@ function updateCalculation() {
  * イベントリスナーを初期化
  */
 function initEventListeners() {
-    // 抵抗値入力
+    // RC LPF/HPF用パラメータ入力
     elements.resistance.addEventListener('input', updateCalculation);
-
-    // 容量値入力
     elements.capacitance.addEventListener('input', updateCalculation);
+
+    // シミュレーテッドインダクタ用パラメータ入力
+    elements.cin.addEventListener('input', updateCalculation);
+    elements.cb.addEventListener('input', updateCalculation);
+    elements.rf.addEventListener('input', updateCalculation);
+    elements.rb.addEventListener('input', updateCalculation);
 
     // フィルタタイプ変更
     elements.filterTypeLpf.addEventListener('change', function () {
@@ -965,6 +1405,10 @@ function initEventListeners() {
         updateCalculation();
     });
     elements.filterTypeHpf.addEventListener('change', function () {
+        updateTransitionUI();
+        updateCalculation();
+    });
+    elements.filterTypeSimInductor.addEventListener('change', function () {
         updateTransitionUI();
         updateCalculation();
     });
@@ -983,8 +1427,13 @@ function initEventListeners() {
     document.addEventListener('keydown', function (event) {
         if (event.key === 'Enter') {
             // input要素にフォーカスがある場合のみ描画
-            if (document.activeElement === elements.resistance ||
-                document.activeElement === elements.capacitance) {
+            const activeEl = document.activeElement;
+            if (activeEl === elements.resistance ||
+                activeEl === elements.capacitance ||
+                activeEl === elements.cin ||
+                activeEl === elements.cb ||
+                activeEl === elements.rf ||
+                activeEl === elements.rb) {
                 event.preventDefault();
                 drawBodePlots();
             }

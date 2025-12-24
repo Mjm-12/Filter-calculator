@@ -33,27 +33,64 @@
                         <input type="radio" name="filter-type" id="hpf" value="hpf">
                         <span class="radio-text">HPF（ハイパスフィルタ）</span>
                     </label>
+                    <label class="radio-label">
+                        <input type="radio" name="filter-type" id="sim-inductor" value="sim-inductor">
+                        <span class="radio-text">シミュレーテッドインダクタ</span>
+                    </label>
                 </div>
             </div>
 
             <div class="circuit-diagram">
                 <img src="images/LPF.svg" alt="LPFの回路図" id="circuit-lpf" class="circuit-image active">
                 <img src="images/HPF.svg" alt="HPFの回路図" id="circuit-hpf" class="circuit-image">
+                <img src="images/Sim-Inductor.svg" alt="シミュレーテッドインダクタの回路図" id="circuit-sim-inductor"
+                    class="circuit-image">
             </div>
 
-            <div class="form-group">
-                <label for="resistance">抵抗値 (R)</label>
-                <input type="text" id="resistance" value="10k" placeholder="例: 10k, 1M, 4.7k">
-                <span class="input-hint">T, G, M, k, m, u, n, p の接頭語が使用可能</span>
+            <!-- RC LPF/HPF用パラメータ -->
+            <div id="rc-params" class="param-section">
+                <div class="form-group">
+                    <label for="resistance">抵抗値 (R)</label>
+                    <input type="text" id="resistance" value="10k" placeholder="例: 10k, 1M, 4.7k">
+                    <span class="input-hint">T, G, M, k, m, u, n, p の接頭語が使用可能</span>
+                </div>
+
+                <div class="form-group">
+                    <label for="capacitance">容量値 (C)</label>
+                    <input type="text" id="capacitance" value="0.1u" placeholder="例: 0.1u, 100n, 47p">
+                    <span class="input-hint">T, G, M, k, m, u, n, p の接頭語が使用可能</span>
+                </div>
             </div>
 
-            <div class="form-group">
-                <label for="capacitance">容量値 (C)</label>
-                <input type="text" id="capacitance" value="0.1u" placeholder="例: 0.1u, 100n, 47p">
-                <span class="input-hint">T, G, M, k, m, u, n, p の接頭語が使用可能</span>
+            <!-- シミュレーテッドインダクタ用パラメータ -->
+            <div id="sim-inductor-params" class="param-section hidden">
+                <div class="form-group">
+                    <label for="cin">入力容量 (C<sub>in</sub>)</label>
+                    <input type="text" id="cin" value="0.22u" placeholder="例: 0.22u, 100n">
+                    <span class="input-hint">T, G, M, k, m, u, n, p の接頭語が使用可能</span>
+                </div>
+
+                <div class="form-group">
+                    <label for="cb">バイアス容量 (C<sub>b</sub>)</label>
+                    <input type="text" id="cb" value="0.3u" placeholder="例: 0.3u, 100n">
+                    <span class="input-hint">T, G, M, k, m, u, n, p の接頭語が使用可能</span>
+                </div>
+
+                <div class="form-group">
+                    <label for="rf">フィードバック抵抗 (R<sub>f</sub>)</label>
+                    <input type="text" id="rf" value="100" placeholder="例: 100, 1k">
+                    <span class="input-hint">T, G, M, k, m, u, n, p の接頭語が使用可能</span>
+                </div>
+
+                <div class="form-group">
+                    <label for="rb">バイアス抵抗 (R<sub>b</sub>)</label>
+                    <input type="text" id="rb" value="10k" placeholder="例: 10k, 100k">
+                    <span class="input-hint">T, G, M, k, m, u, n, p の接頭語が使用可能</span>
+                </div>
             </div>
 
-            <div class="result-section">
+            <!-- RC LPF/HPF用計算結果 -->
+            <div class="result-section" id="rc-results">
                 <h3>計算結果</h3>
                 <div class="result-display">
                     <div class="result-item">
@@ -76,7 +113,42 @@
                 <p class="error-message" id="error-message"></p>
             </div>
 
-            <div class="result-section transition-section">
+            <!-- シミュレーテッドインダクタ用計算結果 -->
+            <div class="result-section hidden" id="sim-inductor-results">
+                <h3>計算結果</h3>
+                <div class="result-display">
+                    <div class="result-item">
+                        <span class="result-label">共振周波数 (f<sub>0</sub>)</span>
+                        <span class="result-value" id="f0-value">---</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">Q値</span>
+                        <span class="result-value" id="q-value">---</span>
+                    </div>
+                </div>
+                <h3>パラメータ値</h3>
+                <div class="result-display">
+                    <div class="result-item">
+                        <span class="result-label">C<sub>in</sub></span>
+                        <span class="result-value" id="cin-value">100.0 nF</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">C<sub>b</sub></span>
+                        <span class="result-value" id="cb-value">47.00 nF</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">R<sub>f</sub></span>
+                        <span class="result-value" id="rf-value">22.00 kΩ</span>
+                    </div>
+                    <div class="result-item">
+                        <span class="result-label">R<sub>b</sub></span>
+                        <span class="result-value" id="rb-value">10.00 kΩ</span>
+                    </div>
+                </div>
+                <p class="error-message" id="sim-error-message"></p>
+            </div>
+
+            <div class="result-section transition-section" id="transition-section">
                 <h3 id="transition-title">立ち上がり時間 (LPF)</h3>
                 <div class="transition-config">
                     <div class="voltage-range">

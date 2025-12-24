@@ -250,6 +250,16 @@ section h3 {
     display: inline-block;
 }
 
+/* ユーティリティクラス */
+.hidden {
+    display: none !important;
+}
+
+/* パラメータセクション */
+.param-section {
+    margin-bottom: var(--spacing-md);
+}
+
 /* 結果セクション */
 .result-section {
     background-color: var(--color-bg-secondary);

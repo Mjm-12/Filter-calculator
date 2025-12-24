@@ -1,0 +1,25 @@
+import schemdraw
+import schemdraw.elements as elm
+
+with schemdraw.Drawing() as d:
+    d.config(fontsize=14, font='Microsoft Sans Serif')
+    
+    # 入力
+    d += elm.Dot(open=True).label('$V_{in}(s)$', loc='left', fontsize=16)
+    
+    # 抵抗
+    d += elm.Resistor().right().label('R', loc='top', fontsize=16).dot()
+    current_pos = d.here
+    
+    # 出力への線（右方向）
+    d += elm.Line().right(1.5)
+    d += elm.Dot(open=True).label('$V_{out}(s)$', loc='right', fontsize=16)
+    
+    # ノード位置からコンデンサを下に配置
+    d += elm.Capacitor().down(2).at(current_pos).label('C', loc='bot', fontsize=16)
+    d += elm.Ground(lead=False)
+
+    # 保存
+    d.save('Sim.svg', dpi=300)
+    d.save('LPF.png', dpi=300)
+    print("LPF-images has been exported.")
